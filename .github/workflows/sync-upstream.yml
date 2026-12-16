@@ -1,0 +1,53 @@
+
+name: Check upstream updates
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout your fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch original repository
+        run: |
+          git remote add upstream https://github.com/Jakeschincariol/day-trader-skill.git
+          git fetch upstream
+
+      - name: Prepare update branch
+        run: |
+          git checkout -B upstream-sync origin/main
+          git merge --no-edit upstream/main
+
+      - name: Create or update pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git push --force origin upstream-sync
+
+          if git diff --quiet origin/main...upstream-sync; then
+            echo "No upstream changes to review."
+            exit 0
+          fi
+
+          if gh pr view upstream-sync --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "An upstream update pull request already exists."
+          else
+            gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head upstream-sync \
+              --title "Upstream update" \
+              --body "Updates from Jakeschincariol/day-trader-skill. Review changes and run tests before merging."
+          fi
